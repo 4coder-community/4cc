@@ -11,16 +11,16 @@ jobs:
         include:
         - suffix: x64-win-dx11
           os: windows-latest
-          build_cmd: .\build.bat --gl-api=DX11
+          build_cmd: .\build.bat -g -m=release -v --gl-api=DX11
         - suffix: x64-win-gl
           os: windows-latest
-          build_cmd: .\build.bat --gl-api=OpenGL
+          build_cmd: .\build.bat -g -m=release -v --gl-api=OpenGL
         - suffix: x64-linux
           os: ubuntu-latest
-          build_cmd: sudo apt update -y && sudo apt install build-essential libx11-dev libxfixes-dev libegl-dev mesa-common-dev libasound2-dev libfreetype-dev libfontconfig-dev -y && ./build.sh
+          build_cmd: sudo apt update -y && sudo apt install build-essential libx11-dev libxfixes-dev libegl-dev mesa-common-dev libasound2-dev libfreetype-dev libfontconfig-dev -y && ./build.sh -g -m=release -v
         - suffix: x64-mac
           os: macos-15-intel
-          build_cmd: ./build.sh
+          build_cmd: ./build.sh -g -m=release -v
         # - suffix: arm64-mac
         #   os: macos-latest
         #   build_cmd: arch -arch x86_64 ./bin/build-mac.sh

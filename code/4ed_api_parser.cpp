@@ -109,7 +109,7 @@ api_parse_add_structure(Arena *arena, API_Definition_List *list,
                         String_Const_u8 name, List_String_Const_u8 member_list,
                         String_Const_u8 definition, String_Const_u8 location){
     API_Definition *api = api_get_api(arena, list, api_name);
-       api_type_structure_with_location(arena, api, kind, name, member_list, definition, location);
+    api_type_structure_with_location(arena, api, kind, name, member_list, definition, location);
 }
 
 function String_Const_u8
@@ -183,7 +183,7 @@ api_parse_source__function(Arena *arena, String_Const_u8 source_name, String_Con
                 }
                 if (param_list_success){
                     if (api_parse__match(token_it, TokenCppKind_ParenCl)){
-                         result = true;
+                        result = true;
                     }
                 }
             }
@@ -226,7 +226,7 @@ api_parse_source__structure(Arena *arena, String_Const_u8 source_name, String_Co
             result = true;
         }
         else if (api_parse__match(token_it, TokenCppKind_BraceOp)){
-                b32 member_list_success = false;
+            b32 member_list_success = false;
             for (;;){
                 String_Const_u8 member_name = {};
                 if (api_parse__match(token_it, TokenCppKind_BraceCl)){
@@ -249,14 +249,14 @@ api_parse_source__structure(Arena *arena, String_Const_u8 source_name, String_Co
                     if (api_parse__match(token_it, TokenCppKind_Semicolon)){
                         result = true;
                     }
-                    }
                 }
             }
+        }
     }
     if (result){
         Token *token_end = api_parse__token_pos(token_it);
         (void)token_end;
-        // TODO(allen): 
+        // TODO(allen):
         String_Const_u8 definition = {};
         String_Const_u8 location = api_parse_location(arena, source_name, source, name.str);
         api_parse_add_structure(arena, list, api_name, kind, name, member_list, definition, location);
@@ -299,7 +299,7 @@ api_parse_source_add_to_list(Arena *arena, String_Const_u8 source_name, String_C
                         else if (api_parse__match_identifier(&token_it, source, "union")){
                             api_parse_source__union(arena, source_name, source, &token_it, api_name, list);
                         }
-                        }
+                    }
                 }
             }
         }

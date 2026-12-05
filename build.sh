@@ -23,3 +23,5 @@ fi
 $CXX $CFLAGS $SRC_ROOT/4ed_build.cpp -g -o $BUILD_ROOT/build
 
 "$BUILD_ROOT/build" $*
+rm "$BUILD_ROOT/build"    2> /dev/null
+rm "$BUILD_ROOT/one_time" 2> /dev/null

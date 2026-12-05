@@ -15,6 +15,7 @@
 #include <stdlib.h>
 
 #include "4coder_base_types.h"
+#include "4coder_base_types.cpp"
 #include "4coder_version.h"
 #include "4coder_table.h"
 #include "4coder_events.h"
@@ -28,6 +29,7 @@
 #include "generated/system_api.h"
 #if !defined(META_PASS)
 #include "generated/command_metadata.h"
+#include "generated/managed_id_metadata.h"
 #endif
 
 #include "4coder_token.h"
@@ -67,7 +69,6 @@
 
 ////////////////////////////////
 
-#include "4coder_base_types.cpp"
 #include "4coder_stringf.cpp"
 #include "4coder_app_links_allocator.cpp"
 #include "4coder_system_allocator.cpp"

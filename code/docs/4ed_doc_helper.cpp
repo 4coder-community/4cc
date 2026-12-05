@@ -9,6 +9,8 @@
 
 // TOP
 
+global const char* doc_processing = "";
+
 function Doc_Function
 make_doc_function(Arena *arena, Doc_Cluster *cluster, API_Call *call){
     Doc_Function result = {};
@@ -58,7 +60,7 @@ begin_doc_call(Arena *arena, Doc_Cluster *cluster, API_Definition *api_def, char
         *func = make_doc_function(arena, cluster, call);
     }
     else{
-        doc_warningf(arena, cluster, "dead call documentation %s", name);
+        doc_warningf(arena, cluster, "%s dead call: %s", doc_processing, name);
     }
     return(result);
 }
@@ -94,7 +96,7 @@ doc_function_param(Arena *arena, Doc_Function *func, char *name){
     }
     
     if (param == 0){
-        doc_errorf(arena, func->page->owner, "documentation for non-existant parameter %s in call %.*s", name, string_expand(call->name));
+        doc_errorf(arena, func->page->owner, "%s non-existant parameter %s in call %.*s", doc_processing, name, string_expand(call->name));
         return;
     }
     
@@ -104,7 +106,7 @@ doc_function_param(Arena *arena, Doc_Function *func, char *name){
              iter != 0 && iter != param;
              iter = iter->next);
         if (iter == 0){
-            doc_warningf(arena, func->page->owner, "parameters out of order in documentation for call %.*s", string_expand(call->name));
+            doc_warningf(arena, func->page->owner, "%s parameters out of order for call %.*s", doc_processing, string_expand(call->name));
         }
     }
     func->param_iter = param;
@@ -165,7 +167,7 @@ doc_api_check_full_coverage(Arena *arena, Doc_Cluster *cluster, API_Definition *
         String_Const_u8 name = call->name;
         Doc_Page *page = doc_get_page(cluster, name);
         if (page == 0){
-            doc_errorf(arena, cluster, "missing documentation for %.*s", string_expand(name));
+            doc_errorf(arena, cluster, "%s missing %.*s", doc_processing, string_expand(name));
         }
     }
 }

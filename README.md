@@ -22,6 +22,9 @@ Options:
             - DX11 (Windows only)
         Default: OpenGL
 
+    -g, --generators
+        Run generators before building.
+
     -s, --symbols
         Adds debug symbols. Already set by --mode=debug.
 
@@ -32,7 +35,7 @@ Options:
         Display this help text and exit
 
     -v, --verbose
-        Display build debug information like command currentely executing
+        Display build debug information like command currently executing
 
 ```
 
@@ -49,12 +52,16 @@ Options:
 
 ## Linux
 
-> tested on Ubuntu 22.04:
+> tested on Ubuntu 22.04, Ubuntu 26.10, and Fedora 45
 
-1. Get required libraries (apt names):
+1. Get required libraries (`apt` for Ubuntu, `dnf` for Fedora):
 
 ```sh
-sudo apt install build-essential libx11-dev libxfixes-dev libglx-dev mesa-common-dev libasound2-dev libfreetype-dev libfontconfig-dev`
+sudo apt install build-essential libx11-dev libxfixes-dev libglx-dev mesa-common-dev libasound2-dev libfreetype-dev libfontconfig-dev libegl-dev
+```
+
+```sh
+sudo dnf install gcc gcc-c++ libX11-devel libXfixes-devel mesa-libGL-devel mesa-libGLU-devel alsa-lib-devel freetype-devel fontconfig-devel
 ```
 
 2. Execute this command from the root of the project (the resulting executable will be under the `build` folder in the root of the repo)

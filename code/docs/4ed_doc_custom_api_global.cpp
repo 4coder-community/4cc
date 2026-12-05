@@ -10,7 +10,8 @@
 // TOP
 
 function void
-doc_custom_api__global(Arena *arena, API_Definition *api_def, Doc_Cluster *cluster){
+doc_custom_api__global(Arena *arena, API_Definition *api_def, Doc_Cluster *cluster, const char *file){
+    doc_processing = file;
     Doc_Function func = {};
     
     if (begin_doc_call(arena, cluster, api_def, "global_set_setting", &func)){

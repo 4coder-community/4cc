@@ -30,13 +30,14 @@ static char* FOREIGN_ROOT;
 // Build Options
 
 enum {
-    LIBS = bit_1,
-    ICON = bit_2,
-    SHARED_CODE = bit_3,
-    DEBUG_INFO = bit_4,
-    OPTIMIZATION = bit_5,
-    SHIP = bit_6,
-    VERBOSE = bit_7,
+    GENERATORS   = (1<<0),
+    LIBS         = (1<<1),
+    ICON         = (1<<2),
+    SHARED_CODE  = (1<<3),
+    DEBUG_INFO   = (1<<4),
+    OPTIMIZATION = (1<<5),
+    SHIP         = (1<<6),
+    VERBOSE      = (1<<7),
 };
 
 enum GLAPI {
@@ -77,7 +78,7 @@ void build(Arena *arena,
         "-W4",     // Enables all warnings
         "-WX",     // Raise warnings to errors
         "-nologo", // Suppress copyright message
-        "-FC",     // Use full pathnames in diagnostics 
+        "-FC",     // Use full pathnames in diagnostics
         "-GR-",    // Disable Runtime Type informations
         "-EHa-",   // Disable C++ EH (w/ SEH exceptions)
         "-wd4310", // Disable "cast truncates constant value"
@@ -93,7 +94,7 @@ void build(Arena *arena,
         "-wd4611", // Disable "interaction between 'function' and C++ object destruction is non-portable"
         "-wd4189", // Disable "'identifier' : local variable is initialized but not referenced"
     };
-
+    
     for (int i = 0; i < ArrayCount(opts); ++i) {
         fm_add_to_line(line, "%s", opts[i]);
     }
@@ -105,7 +106,7 @@ void build(Arena *arena,
     if (flags.opts & DEBUG_INFO) {
         fm_add_to_line(line, "-Zi");
     }
-
+    
     if (flags.opts & OPTIMIZATION) {
         fm_add_to_line(line, "-O2");
     }
@@ -125,14 +126,14 @@ void build(Arena *arena,
     ForEachNode(iter, &files) {
         fm_add_to_line(line, "\"%.*s\"", string_expand(iter->string));
     }
-
+    
     if (flags.opts & ICON) {
         fm_add_to_line(line, "..\\non-source\\res\\icon.res");
     }
-
+    
     if (flags.opts & LIBS) {
         fm_add_to_line(line, "%s", "user32.lib winmm.lib gdi32.lib comdlg32.lib userenv.lib");
-
+        
         if (ARCH_X64) {
             fm_add_to_line(line, "%s", fm_str(arena, FOREIGN_ROOT, "\\x64\\freetype.lib"));
         } else if (ARCH_X86) {
@@ -140,7 +141,7 @@ void build(Arena *arena,
         } else {
             InvalidPath;
         }
-
+        
         switch (flags.backend) {
             case GLAPI_OPENGL: {
                 fm_add_to_line(line, "OpenGL32.lib");
@@ -153,10 +154,10 @@ void build(Arena *arena,
             }break;
         }
     }
-
+    
     
     fm_add_to_line(line, "-link -INCREMENTAL:NO -RELEASE -PDBALTPATH:%%_PDB%%");
-
+    
     if (ARCH_X64) {
         fm_add_to_line(line, "-MACHINE:X64");
     } else if (ARCH_X86) {
@@ -183,7 +184,7 @@ void build(Arena *arena,
     if (flags.opts & VERBOSE) {
         printf("%s\n", line.build_options);
     }
-
+    
     systemf("%s", line.build_options);
     fm_popdir(temp);
 }
@@ -245,12 +246,12 @@ void build(Arena *arena,
         fm_add_to_line(line, "-shared");
     }
     
-    ForEachNode(iter, &defines) {
-        fm_add_to_line(line, "-D%.*s", string_expand(iter->string));
-    }
-    
     ForEachNode(iter, &includes) {
         fm_add_to_line(line, "-I%.*s", string_expand(iter->string));
+    }
+    
+    ForEachNode(iter, &defines) {
+        fm_add_to_line(line, "-D%.*s", string_expand(iter->string));
     }
     
     ForEachNode(iter, &files) {
@@ -293,46 +294,85 @@ void build(Arena *arena,
 
 function void
 dispatch_build(Arena* arena, BuildFlags flags) {
+    // Run Generators
+    if (flags.opts & GENERATORS){
+        const char *generators[] = {
+            "/docs/4ed_doc_custom_api_main.cpp",
+            "/4ed_system_api.cpp",
+            "/4ed_font_api.cpp",
+            "/4ed_graphics_api.cpp",
+            "/4ed_generate_keycodes.cpp",
+            //"/custom/languages/4coder_cpp_lexer_gen.cpp"
+        };
+        
+        Temp_Dir temp = fm_pushdir(BUILD_ROOT);
+        {
+#if COMPILER_CL
+            char* cmd = fm_str(arena, "cl -nologo ", SRC_ROOT, "/4ed_api_parser_main.cpp -I", CUSTOM_ROOT, " && 4ed_api_parser_main ../code/4ed_api_implementation.cpp && del 4ed_api_parser_main.exe");
+#else
+            char* opts = "-std=c++11 -g -Wno-write-strings -Wno-null-dereference -Wno-comment -Wno-switch -Wno-missing-declarations -Wno-logical-op-parentheses";
+            char* cmd = fm_str(arena, "${CXX:-c++} ", SRC_ROOT, "/4ed_api_parser_main.cpp -I", CUSTOM_ROOT, " ", opts, " -o a && ./a ../code/4ed_api_implementation.cpp && rm a");
+#endif
+            
+            if (flags.opts & VERBOSE) {
+                printf("%s\n", cmd);
+            }
+            
+            systemf("%s", cmd);
+        }
+        
+        for (int i=0; i<ArrayCount(generators); i++){
+            char* cmd = fm_str(arena, CUSTOM_ROOT, "/bin/build_one_time", BAT, " ", SRC_ROOT, generators[i], " ", BUILD_ROOT, " && ./one_time");
+            
+            if (flags.opts & VERBOSE) {
+                printf("%s\n", cmd);
+            }
+            
+            systemf("%s", cmd);
+        }
+        fm_popdir(temp);
+    }
+    
     // Build Custom Layer
     {
         Temp_Dir dir = fm_pushdir(BUILD_ROOT);
-
+        
         const char* build_script = fm_str(arena, CUSTOM_ROOT, "/bin/buildsuper_", ARCH_NAME, "-" OS_NAME, BAT);
         char* default_custom_target = fm_str(arena, CUSTOM_ROOT, "/4coder_default_bindings.cpp");
         char* build_cmd = fm_str(arena, "\"", build_script, "\" \"", default_custom_target, "\"");
-
+        
         if (OS_WINDOWS) {
             build_cmd = fm_str(arena, "call ", build_cmd);
         }
-
+        
         if (flags.type == MODE_RELEASE) {
             build_cmd = fm_str(arena, build_cmd, " release");
         }
-
+        
         if (flags.opts & VERBOSE) {
             printf("%s\n", build_cmd);
         }
-
+        
         systemf("%s", build_cmd);
-
+        
         fm_popdir(dir);
-
+        
         if (prev_error != 0) {
             return;
         }
     }
-
+    
     // Setup prequesites for build
-
+    
     List_String_Const_char includes = {};
     string_list_push(arena, &includes, SCchar(SRC_ROOT));
     string_list_push(arena, &includes, SCchar(CUSTOM_ROOT));
     string_list_push(arena, &includes, SCchar(fm_str(arena, FOREIGN_ROOT, "/freetype2")));
-
+    
     if (OS_MAC || OS_LINUX) {
         string_list_push(arena, &includes, SCchar("platform_unix"));
     }
-
+    
     List_String_Const_char defines = {};
     switch (flags.type) {
         case MODE_DEBUG: {
@@ -346,7 +386,7 @@ dispatch_build(Arena* arena, BuildFlags flags) {
             InvalidPath;
         } break;
     }
-
+    
     if (OS_WINDOWS) {
         switch (flags.backend) {
             case GLAPI_OPENGL: {
@@ -360,19 +400,19 @@ dispatch_build(Arena* arena, BuildFlags flags) {
             } break;
         }
     }
-
+    
     // Build 4ed_app
     {
         List_String_Const_char files = {};
         string_list_push(arena, &files, SCchar(fm_str(arena, SRC_ROOT, "/4ed_app_target.cpp")));
-
+        
         List_String_Const_char exports = {};
         string_list_push(arena, &exports, SCchar("app_get_functions"));
-
+        
         BuildFlags opts = flags;
         opts.opts = flags.type | flags.opts | SHARED_CODE;
         build(arena, "4ed_app" DLL, files, defines, exports, includes, opts);
-
+        
         if (prev_error != 0) {
             return;
         }
@@ -388,16 +428,16 @@ dispatch_build(Arena* arena, BuildFlags flags) {
         } else if (OS_MAC) {
             string_list_push(arena, &files, SCchar(fm_str(arena, SRC_ROOT, "/platform_mac/mac_4ed.mm")));
         }
-
+        
         BuildFlags opts = flags;
         opts.opts = flags.type | flags.opts | LIBS | ICON;
         build(arena, "4ed", files, defines, {}, includes, opts);
-
+        
         if (prev_error != 0) {
             return;
         }
     }
-
+    
     // Copy distribution files into build dir
     {
         char *files[] = {
@@ -408,7 +448,7 @@ dispatch_build(Arena* arena, BuildFlags flags) {
         for (int i = 0; i < ArrayCount(files); i += 1) {
             fm_copy_all(files[i], BUILD_ROOT);
         }
-
+        
         char* custom_dst = fm_str(arena, BUILD_ROOT, "/custom");
         fm_make_folder_if_missing(arena, custom_dst);
         fm_copy_all(CUSTOM_ROOT, custom_dst);
@@ -416,11 +456,12 @@ dispatch_build(Arena* arena, BuildFlags flags) {
 }
 
 void usage(FILE* fd) {
-    fprintf(fd, R"(Usage: build [options]
+    fprintf(fd, R"(
+Usage: build [options]
 
 Options:
     -m=<string>, --mode=<string>
-        Sets build mode 
+        Sets build mode
         Available modes:
             - debug
             - release
@@ -433,6 +474,9 @@ Options:
             - DX11 (Windows only)
         Default: OpenGL
 
+    -g, --generators
+        Run generators before building.
+
     -s, --symbols
         Adds debug symbols. Already set by --mode=debug.
 
@@ -443,8 +487,8 @@ Options:
         Display this help text and exit
 
     -v, --verbose
-        Display build debug information like command currentely executing
-    )");
+        Display build debug information like command currently executing
+)");
 }
 
 String_Const_char get_flag_value(String_Const_char flag) {
@@ -459,13 +503,15 @@ String_Const_char get_flag_value(String_Const_char flag) {
 BuildFlags parse_flags(int argc, const char** argv) {
     // Default flags
     BuildFlags flags = {};
-
+    
     for (int i = 1; i < argc; ++i) {
         String_Const_char arg = SCchar((char*)argv[i]);
-
+        
         if (smchi(arg, SCchar("-h")) || smchi(arg, SCchar("--help"))) {
             usage(stdout);
             exit(0);
+        } else if (smchi(arg, SCchar("-g")) || smchi(arg, SCchar("--generators"))) {
+            flags.opts |= GENERATORS;
         } else if (smchi(arg, SCchar("-v")) || smchi(arg, SCchar("--verbose"))) {
             flags.opts |= VERBOSE;
         } else if (smchi(arg, SCchar("-s")) || smchi(arg, SCchar("--symbols"))) {
@@ -485,7 +531,7 @@ BuildFlags parse_flags(int argc, const char** argv) {
             }
         } else if (string_has_prefix(arg, SCchar("--gl-api=")) || string_has_prefix(arg, SCchar("-gl="))) {
             String_Const_char param = get_flag_value(arg);
-
+            
             if (smchi(param, SCchar("DX11")) && OS_WINDOWS) {
                 flags.backend = GLAPI_DX11;
             } else if (smchi(param, SCchar("OpenGL"))) {
@@ -501,7 +547,7 @@ BuildFlags parse_flags(int argc, const char** argv) {
             exit(1);
         }
     }
-
+    
     return flags;
 }
 
@@ -512,13 +558,13 @@ bool set_common_dirs(Arena* arena) {
         fprintf(stderr, "CWD length exceed %zu characters. Aborting.", sizeof(cwd));
         return false;
     }
-
+    
     BUILD_ROOT   = fm_str(arena, cwd, "/build");
     SRC_ROOT     = fm_str(arena, cwd, "/code");
     NON_SRC_ROOT = fm_str(arena, cwd, "/non-source");
     CUSTOM_ROOT  = fm_str(arena, cwd, "/code/custom");
     FOREIGN_ROOT = fm_str(arena, cwd, "/non-source/foreign");
-
+    
     return true;
 }
 
@@ -528,6 +574,7 @@ int main(int argc, const char **argv){
     if (!set_common_dirs(&arena)) {
         return 1;
     }
+    
     BuildFlags flags = parse_flags(argc, argv);
     
     dispatch_build(&arena, flags);

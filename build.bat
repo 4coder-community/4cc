@@ -22,6 +22,8 @@ popd
 if %ERRORLEVEL% neq 0 goto END
 
 %build_root%\build.exe %*
+del %build_root%\build.*
+del %build_root%\one_time.*
 
 :END
 cd /D "%prev_cwd%"

@@ -148,7 +148,7 @@ get_command_from_user(Application_Links *app, String_Const_u8 query, i32 *comman
         switch (status_rule->mode){
             case CommandLister_Descriptions:
             {
-                status = SCu8(fcoder_metacmd_table[j].description);
+                status = fcoder_metacmd_table[j].description;
             }break;
             case CommandLister_Bindings:
             {
@@ -168,8 +168,7 @@ get_command_from_user(Application_Links *app, String_Const_u8 query, i32 *comman
             }break;
         }
         
-        lister_add_item(lister, SCu8(fcoder_metacmd_table[j].name), status,
-                        (void*)proc, 0);
+        lister_add_item(lister, fcoder_metacmd_table[j].name, status, (void*)proc, 0);
     }
     
     Lister_Result l_result = run_lister(app, lister);

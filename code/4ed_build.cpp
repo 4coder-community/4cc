@@ -57,15 +57,13 @@ struct BuildFlags {
 
 #if COMPILER_CL && OS_WINDOWS /////////////////////////////////////////////////////////////////////
 
-void build(
-    Arena *arena,
-    const char* out_file,
-    List_String_Const_char files,
-    List_String_Const_char defines,
-    List_String_Const_char exports,
-    List_String_Const_char includes,
-    BuildFlags flags
-) {
+void build(Arena *arena,
+           const char* out_file,
+           List_String_Const_char files,
+           List_String_Const_char defines,
+           List_String_Const_char exports,
+           List_String_Const_char includes,
+           BuildFlags flags) {
     Temp_Dir temp = fm_pushdir(BUILD_ROOT);
     
     Build_Line line;
@@ -190,117 +188,47 @@ void build(
     fm_popdir(temp);
 }
 
-#elif COMPILER_GCC && OS_LINUX ////////////////////////////////////////////////////////////////////
+#elif (COMPILER_GCC || COMPILER_CLANG) && (OS_LINUX || OS_MAC) ////////////////////////////////////////////////////////////////////
 
-void build(
-    Arena *arena,
-    const char* out_file,
-    List_String_Const_char files,
-    List_String_Const_char defines,
-    List_String_Const_char exports,
-    List_String_Const_char includes,
-    BuildFlags flags
-) {
+void build(Arena *arena,
+           const char* out_file,
+           List_String_Const_char files,
+           List_String_Const_char defines,
+           List_String_Const_char exports,
+           List_String_Const_char includes,
+           BuildFlags flags) {
     Temp_Dir temp = fm_pushdir(BUILD_ROOT);
-
+    
     Build_Line line;
     fm_init_build_line(&line);
-
-    fm_add_to_line(line, "g++");
-
+    
+    fm_add_to_line(line, "${CXX:-c++}");
+    
     fm_add_to_line(line, "-o %s", out_file);
-        
+    
     const char* opts[] = {
-        "-D_GNU_SOURCE",                    // Enable GNU extentions
+        "-std=c++11",                       // c++20 defines conflicting lerp()
         "-fPIC",                            // Enable Position Independent Code
+#if COMPILER_GCC
         "-fno-threadsafe-statics -pthread", // Don't use C++ thread safety routines
-        "-Wno-write-strings",               // Disable "warning: deprecated conversion from string constant to 'char*'"
-        "-Wno-unused-result",               // Disable "warning: ignoring return value of 'function_name'"
-        "-std=c++11",
-    };
-
-    for (int i = 0; i < ArrayCount(opts); ++i) {
-        fm_add_to_line(line, "%s", opts[i]);
-    }
-
-    if (flags.type == MODE_DEBUG && !(flags.opts & OPTIMIZATION)) {
-        fm_add_to_line(line, "-O0");
-    }
-
-    if (flags.opts & DEBUG_INFO) {
-        fm_add_to_line(line, "-g");
-    }
-    
-    if (flags.opts & OPTIMIZATION) {
-        fm_add_to_line(line, "-O3");
-    }
-    
-    if (flags.opts & SHARED_CODE) {
-        fm_add_to_line(line, "-shared");
-    }
-    
-    ForEachNode(iter, &defines) {
-        fm_add_to_line(line, "-D%.*s", string_expand(iter->string));
-    }
-
-    ForEachNode(iter, &includes) {
-        fm_add_to_line(line, "-I%.*s", string_expand(iter->string));
-    }
-
-    ForEachNode(iter, &files) {
-        fm_add_to_line(line, "'%.*s'", string_expand(iter->string));
-    }
-    
-    if (flags.opts & LIBS) {
-        fm_add_to_line(line, "-lX11 -lpthread -lm -lrt -lEGL -lGL -ldl -lXfixes -lfreetype -lfontconfig");
-    }
-
-    fm_finish_build_line(&line);
-
-    if (flags.opts & VERBOSE) {
-        printf("%s\n", line.build_options);
-    }
-    
-    systemf("%s", line.build_options);
-    fm_popdir(temp);
-}
-
-#elif COMPILER_CLANG && OS_MAC ////////////////////////////////////////////////////////////////////
-
-void build(
-    Arena *arena,
-    const char* out_file,
-    List_String_Const_char files,
-    List_String_Const_char defines,
-    List_String_Const_char exports,
-    List_String_Const_char includes,
-    BuildFlags flags
-) {
-    Temp_Dir temp = fm_pushdir(BUILD_ROOT);
-
-    Build_Line line;
-    fm_init_build_line(&line);
-
-    fm_add_to_line(line, "clang++");
-
-    fm_add_to_line(line, "-o %s", out_file);
-    
-    const char* opts[] = {
-        "-Wno-write-strings",            // Disable "warning: deprecated conversion from string constant to 'char*'"
+        "-D_GNU_SOURCE",                    // Enable GNU extentions
+#endif
+#if OS_MAC
         "-Wno-deprecated-declarations",  // Disable deprecation warnings
-        "-Wno-switch",                   // Disable "enumeration value B not handled in switch"
-        "-Wno-null-dereference",         // Disable "warning: binding dereferenced null pointer to reference has undefined behavior"
-        "-Wno-unused-result",            // Disable "warning: ignoring return value of 'function_name'"
-        "-Wno-missing-declarations",     // Disable "warning: declaration does not declare anything"
         "-Wno-nullability-completeness", // Disable "warning: pointer is missing a nullability type specifier (_Nonnull, _Nullable, or _Null_unspecified)"
         "-Wno-tautological-compare",
-        "-std=c++11 ",
+#endif
+        "-Wno-write-strings",               // Disable "warning: deprecated conversion from string constant to 'char*'"
+        "-Wno-unused-result",               // Disable "warning: ignoring return value of 'function_name'"
+        "-Wno-switch",                      // Disable "enumeration value B not handled in switch"
+        "-Wno-null-dereference",            // Disable "warning: binding dereferenced null pointer to reference has undefined behavior"
+        "-Wno-missing-declarations",        // Disable "warning: declaration does not declare anything"
     };
-
+    
     for (int i = 0; i < ArrayCount(opts); ++i) {
         fm_add_to_line(line, "%s", opts[i]);
     }
-
+    
     if (flags.type == MODE_DEBUG && !(flags.opts & OPTIMIZATION)) {
         fm_add_to_line(line, "-O0");
     }
@@ -316,25 +244,27 @@ void build(
     if (flags.opts & SHARED_CODE) {
         fm_add_to_line(line, "-shared");
     }
-
-    ForEachNode(iter, &includes) {
-        fm_add_to_line(line, "-I%.*s", string_expand(iter->string));
-    }
-
+    
     ForEachNode(iter, &defines) {
         fm_add_to_line(line, "-D%.*s", string_expand(iter->string));
     }
-
+    
+    ForEachNode(iter, &includes) {
+        fm_add_to_line(line, "-I%.*s", string_expand(iter->string));
+    }
+    
     ForEachNode(iter, &files) {
         fm_add_to_line(line, "'%.*s'", string_expand(iter->string));
     }
-
+    
     if (flags.opts & LIBS) {
-        fm_add_to_line(line, "-framework Cocoa -framework QuartzCore "
-                             "-framework CoreServices -framework OpenGL "
-                             "-framework IOKit -framework Metal "
-                             "-framework MetalKit");
-
+#if OS_MAC
+        fm_add_to_line(line, 
+                       "-framework Cocoa -framework QuartzCore "
+                       "-framework CoreServices -framework OpenGL "
+                       "-framework IOKit -framework Metal "
+                       "-framework MetalKit");
+        
         if (ARCH_X64) {
             fm_add_to_line(line, "%s", fm_str(arena, FOREIGN_ROOT, "/x64/libfreetype-mac.a"));
         } else if (ARCH_X86) {
@@ -342,10 +272,13 @@ void build(
         } else {
             InvalidPath;
         }
+#else
+        fm_add_to_line(line, "-lX11 -lpthread -lm -lrt -lEGL -lGL -ldl -lXfixes -lfreetype -lfontconfig");
+#endif
     }
     
     fm_finish_build_line(&line);
-
+    
     if (flags.opts & VERBOSE) {
         printf("%s\n", line.build_options);
     }
@@ -360,7 +293,7 @@ void build(
 
 function void
 dispatch_build(Arena* arena, BuildFlags flags) {
-    // Build Super
+    // Build Custom Layer
     {
         Temp_Dir dir = fm_pushdir(BUILD_ROOT);
 
@@ -580,10 +513,10 @@ bool set_common_dirs(Arena* arena) {
         return false;
     }
 
-    BUILD_ROOT = fm_str(arena, cwd, "/build");
-    SRC_ROOT = fm_str(arena, cwd, "/code");
+    BUILD_ROOT   = fm_str(arena, cwd, "/build");
+    SRC_ROOT     = fm_str(arena, cwd, "/code");
     NON_SRC_ROOT = fm_str(arena, cwd, "/non-source");
-    CUSTOM_ROOT = fm_str(arena, cwd, "/code/custom");
+    CUSTOM_ROOT  = fm_str(arena, cwd, "/code/custom");
     FOREIGN_ROOT = fm_str(arena, cwd, "/non-source/foreign");
 
     return true;
@@ -591,13 +524,12 @@ bool set_common_dirs(Arena* arena) {
 
 int main(int argc, const char **argv){
     Arena arena = fm_init_system(DetailLevel_FileOperations);
-
-    BuildFlags flags = parse_flags(argc, argv);
-
+    
     if (!set_common_dirs(&arena)) {
         return 1;
     }
-
+    BuildFlags flags = parse_flags(argc, argv);
+    
     dispatch_build(&arena, flags);
     
     return error_state;

@@ -197,9 +197,9 @@ block_copy(void *dst, const void *src, u64 size){
     }
     else if (d > s){
         u8 *e = d;
-        d += size - 1;
-        s += size - 1;
-        for (; d >= e; d -= 1, s -= 1){
+        d = d + size - 1;
+        s = s + size - 1;
+        for (; PtrAsInt(d) >= PtrAsInt(e); d -= 1, s -= 1){
             *d = *s;
         }
     }

@@ -234,7 +234,6 @@ internal Input_Modifier_Set system_get_keyboard_modifiers(Arena* arena);
 internal void system_set_key_mode(Key_Mode mode);
 internal void system_set_source_mixer(void* ctx, Audio_Mix_Sources_Function* mix_func);
 internal void system_set_destination_mixer(Audio_Mix_Destination_Function* mix_func);
-#undef STATIC_LINK_API
 
 #elif defined(DYNAMIC_LINK_API)
 global system_error_box_type *system_error_box = 0;
@@ -294,5 +293,4 @@ global system_get_keyboard_modifiers_type *system_get_keyboard_modifiers = 0;
 global system_set_key_mode_type *system_set_key_mode = 0;
 global system_set_source_mixer_type *system_set_source_mixer = 0;
 global system_set_destination_mixer_type *system_set_destination_mixer = 0;
-#undef DYNAMIC_LINK_API
 #endif

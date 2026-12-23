@@ -122,5 +122,4 @@ system_api_read_vtable(API_VTable_system *vtable){
     system_set_source_mixer = vtable->set_source_mixer;
     system_set_destination_mixer = vtable->set_destination_mixer;
 }
-#undef DYNAMIC_LINK_API
 #endif

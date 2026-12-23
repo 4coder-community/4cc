@@ -9,6 +9,47 @@
 
 // TOP
 
+#include "4coder_system_allocator.cpp"
+#include "4coder_malloc_allocator.cpp"
+#include "4coder_app_links_allocator.cpp"
+#include "4coder_codepoint_map.cpp"
+
+#include "4coder_layout.cpp"
+#include "4coder_search_list.cpp"
+#include "4coder_string_match.cpp"
+#include "4coder_system_helpers.cpp"
+
+#include "4coder_profile.cpp"
+#include "4coder_profile_static_enable.cpp"
+#include "4coder_buffer_seek_constructors.cpp"
+
+#include "4coder_doc_content_types.cpp"
+
+#include "docs/4ed_doc_helper.h"
+#include "docs/4ed_doc_helper.cpp"
+#include "docs/4ed_doc_custom_api.cpp"
+
+#include "4ed_log.cpp"
+#include "4ed_coroutine.cpp"
+#include "4ed_dynamic_variables.cpp"
+#include "4ed_translation.cpp"
+#include "4ed_font_set.cpp"
+#include "4ed_render_target.cpp"
+
+#include "4ed_app_models.cpp"
+#include "4ed_buffer.cpp"
+#include "4ed_string_matching.cpp"
+#include "4ed_history.cpp"
+#include "4ed_file.cpp"
+#include "4ed_working_set.cpp"
+#include "4ed_hot_directory.cpp"
+#include "4ed_cli.cpp"
+#include "4ed_layout.cpp"
+#include "4ed_view.cpp"
+#include "4ed_edit.cpp"
+#include "4ed_text_layout.cpp"
+#include "4ed_api_implementation.cpp"
+
 internal void
 init_command_line_settings(App_Settings *settings, Plat_Settings *plat_settings, i32 argc, char **argv){
     char *arg = 0;
@@ -177,18 +218,15 @@ models_init(void){
 
 internal void
 app_load_vtables(API_VTable_system *vtable_system, API_VTable_font *vtable_font, API_VTable_graphics *vtable_graphics){
+#if DYNAMIC_LINK_API
     system_api_read_vtable(vtable_system);
     font_api_read_vtable(vtable_font);
     graphics_api_read_vtable(vtable_graphics);
+#endif
 }
 
-internal Log_Function*
-app_get_logger(void){
-    log_init();
-    return(log_string);
-}
-
-App_Read_Command_Line_Sig(app_read_command_line){
+internal Models*
+app_read_command_line(Thread_Context *tctx, String_Const_u8 current_directory, Plat_Settings *plat_settings, char ***files, i32 **file_count, i32 argc, char **argv){
     Models *models = models_init();
     App_Settings *settings = &models->settings;
     block_zero_struct(settings);
@@ -200,7 +238,8 @@ App_Read_Command_Line_Sig(app_read_command_line){
     return(models);
 }
 
-App_Init_Sig(app_init){
+internal void
+app_init(Thread_Context *tctx, Render_Target *target, void *base_ptr, String_Const_u8 current_directory, Custom_API api){
     Models *models = (Models*)base_ptr;
     models->keep_playing = true;
     models->hard_exit = false;
@@ -333,7 +372,8 @@ App_Init_Sig(app_init){
     }
 }
 
-App_Step_Sig(app_step){
+internal Application_Step_Result
+app_step(Thread_Context *tctx, Render_Target *target, void *base_ptr, Application_Step_Input *input){
     Models *models = (Models*)base_ptr;
     
     Mutex_Lock file_order_lock(models->working_set.mutex);
@@ -865,17 +905,4 @@ App_Step_Sig(app_step){
     return(app_result);
 }
 
-extern "C" App_Get_Functions_Sig(app_get_functions){
-    App_Functions result = {};
-    
-    result.load_vtables = app_load_vtables;
-    result.get_logger = app_get_logger;
-    result.read_command_line = app_read_command_line;
-    result.init = app_init;
-    result.step = app_step;
-    
-    return(result);
-}
-
 // BOTTOM
-

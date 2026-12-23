@@ -3,7 +3,6 @@
  */
 
 #include "4coder_base_types.h"
-
 #include "4coder_base_types.cpp"
 #include "4coder_malloc_allocator.cpp"
 
@@ -12,14 +11,10 @@
 #define FTECH_FILE_MOVING_IMPLEMENTATION
 #include "4coder_file_moving.h"
 
-// Utilities
-
 #define ForEachNode(NAME, LIST) \
     for (auto* NAME = (LIST)->first; NAME != NULL; NAME = NAME->next)
 
 #define smchi(X, Y) string_match_insensitive(X, Y)
-
-// Constants
 
 static char* BUILD_ROOT;
 static char* SRC_ROOT;
@@ -27,17 +22,16 @@ static char* NON_SRC_ROOT;
 static char* CUSTOM_ROOT;
 static char* FOREIGN_ROOT;
 
-// Build Options
-
 enum {
     GENERATORS   = (1<<0),
-    LIBS         = (1<<1),
-    ICON         = (1<<2),
-    SHARED_CODE  = (1<<3),
-    DEBUG_INFO   = (1<<4),
-    OPTIMIZATION = (1<<5),
-    SHIP         = (1<<6),
-    VERBOSE      = (1<<7),
+    DEBUG_INFO   = (1<<1),
+    OPTIMIZATION = (1<<2),
+    VERBOSE      = (1<<3),
+};
+
+enum BuildMode {
+    BUILD_DEBUG,
+    BUILD_RELEASE,
 };
 
 enum GLAPI {
@@ -45,34 +39,19 @@ enum GLAPI {
     GLAPI_DX11,
 };
 
-enum BuildMode {
-    MODE_DEBUG = DEBUG_INFO,
-    MODE_RELEASE = OPTIMIZATION | SHIP,
-};
-
 struct BuildFlags {
-    BuildMode type = MODE_DEBUG;
+    BuildMode type = BUILD_DEBUG;
     GLAPI backend = GLAPI_OPENGL;
     u32 opts = 0;
 };
 
 #if COMPILER_CL && OS_WINDOWS /////////////////////////////////////////////////////////////////////
 
-void build(Arena *arena,
-           const char* out_file,
-           List_String_Const_char files,
-           List_String_Const_char defines,
-           List_String_Const_char exports,
-           List_String_Const_char includes,
-           BuildFlags flags) {
-    Temp_Dir temp = fm_pushdir(BUILD_ROOT);
-    
-    Build_Line line;
+void build(Arena *arena, BuildFlags flags, const char* files) {
+    Build_Line line = {};
     fm_init_build_line(&line);
     
-    fm_add_to_line(line, "cl");
-    
-    fm_add_to_line(line, "-Fe%s", out_file);
+    fm_add_to_line(line, "cl -Fe4ed");
     
     const char* opts[] = {
         "-W4",     // Enables all warnings
@@ -99,7 +78,7 @@ void build(Arena *arena,
         fm_add_to_line(line, "%s", opts[i]);
     }
     
-    if (flags.type == MODE_DEBUG && !(flags.opts & OPTIMIZATION)) {
+    if (flags.type == BUILD_DEBUG && !(flags.opts & OPTIMIZATION)) {
         fm_add_to_line(line, "-Od");
     }
     
@@ -111,50 +90,9 @@ void build(Arena *arena,
         fm_add_to_line(line, "-O2");
     }
     
-    if (flags.opts & SHARED_CODE) {
-        fm_add_to_line(line, "-LD");
-    }
-    
-    ForEachNode(iter, &includes) {
-        fm_add_to_line(line, "-I%.*s", string_expand(iter->string));
-    }
-    
-    ForEachNode(iter, &defines) {
-        fm_add_to_line(line, "-D%.*s", string_expand(iter->string));
-    }
-    
-    ForEachNode(iter, &files) {
-        fm_add_to_line(line, "\"%.*s\"", string_expand(iter->string));
-    }
-    
-    if (flags.opts & ICON) {
-        fm_add_to_line(line, "..\\non-source\\res\\icon.res");
-    }
-    
-    if (flags.opts & LIBS) {
-        fm_add_to_line(line, "%s", "user32.lib winmm.lib gdi32.lib comdlg32.lib userenv.lib");
-        
-        if (ARCH_X64) {
-            fm_add_to_line(line, "%s", fm_str(arena, FOREIGN_ROOT, "\\x64\\freetype.lib"));
-        } else if (ARCH_X86) {
-            fm_add_to_line(line, "%s", fm_str(arena, FOREIGN_ROOT, "\\x86\\freetype.lib"));
-        } else {
-            InvalidPath;
-        }
-        
-        switch (flags.backend) {
-            case GLAPI_OPENGL: {
-                fm_add_to_line(line, "OpenGL32.lib");
-            } break;
-            case GLAPI_DX11: {
-                fm_add_to_line(line, "d3d11.lib dxgi.lib d3dcompiler.lib");
-            } break;
-            default: {
-                InvalidPath;
-            }break;
-        }
-    }
-    
+    fm_add_to_line(line, "%s", files);
+
+    fm_add_to_line(line, "..\\non-source\\res\\icon.res");
     
     fm_add_to_line(line, "-link -INCREMENTAL:NO -RELEASE -PDBALTPATH:%%_PDB%%");
     
@@ -170,14 +108,7 @@ void build(Arena *arena,
         fm_add_to_line(line, "-DEBUG");
     }
     
-    if (flags.opts & SHARED_CODE) {
-        fm_add_to_line(line, "-OPT:REF");
-        ForEachNode(iter, &exports) {
-            fm_add_to_line(line, "-EXPORT:%.*s", string_expand(iter->string));
-        }
-    } else {
-        fm_add_to_line(line, "-NODEFAULTLIB:library");
-    }
+    fm_add_to_line(line, "-NODEFAULTLIB:library");
     
     fm_finish_build_line(&line);
     
@@ -186,26 +117,15 @@ void build(Arena *arena,
     }
     
     systemf("%s", line.build_options);
-    fm_popdir(temp);
 }
 
 #elif (COMPILER_GCC || COMPILER_CLANG) && (OS_LINUX || OS_MAC) ////////////////////////////////////////////////////////////////////
 
-void build(Arena *arena,
-           const char* out_file,
-           List_String_Const_char files,
-           List_String_Const_char defines,
-           List_String_Const_char exports,
-           List_String_Const_char includes,
-           BuildFlags flags) {
-    Temp_Dir temp = fm_pushdir(BUILD_ROOT);
-    
-    Build_Line line;
+void build(Arena *arena, BuildFlags flags, const char* files) {
+    Build_Line line = {};
     fm_init_build_line(&line);
     
-    fm_add_to_line(line, "${CXX:-c++}");
-    
-    fm_add_to_line(line, "-o %s", out_file);
+    fm_add_to_line(line, "${CXX:-c++} -o 4ed");
     
     const char* opts[] = {
         "-std=c++11",                       // c++20 defines conflicting lerp()
@@ -215,8 +135,8 @@ void build(Arena *arena,
         "-D_GNU_SOURCE",                    // Enable GNU extentions
 #endif
 #if OS_MAC
-        "-Wno-deprecated-declarations",  // Disable deprecation warnings
-        "-Wno-nullability-completeness", // Disable "warning: pointer is missing a nullability type specifier (_Nonnull, _Nullable, or _Null_unspecified)"
+        "-Wno-deprecated-declarations",     // Disable deprecation warnings
+        "-Wno-nullability-completeness",    // Disable "warning: pointer is missing a nullability type specifier (_Nonnull, _Nullable, or _Null_unspecified)"
         "-Wno-tautological-compare",
 #endif
         "-Wno-write-strings",               // Disable "warning: deprecated conversion from string constant to 'char*'"
@@ -230,7 +150,7 @@ void build(Arena *arena,
         fm_add_to_line(line, "%s", opts[i]);
     }
     
-    if (flags.type == MODE_DEBUG && !(flags.opts & OPTIMIZATION)) {
+    if (flags.type == BUILD_DEBUG && !(flags.opts & OPTIMIZATION)) {
         fm_add_to_line(line, "-O0");
     }
     
@@ -242,23 +162,9 @@ void build(Arena *arena,
         fm_add_to_line(line, "-O3");
     }
     
-    if (flags.opts & SHARED_CODE) {
-        fm_add_to_line(line, "-shared");
-    }
+    fm_add_to_line(line, "%s", files);
     
-    ForEachNode(iter, &includes) {
-        fm_add_to_line(line, "-I%.*s", string_expand(iter->string));
-    }
-    
-    ForEachNode(iter, &defines) {
-        fm_add_to_line(line, "-D%.*s", string_expand(iter->string));
-    }
-    
-    ForEachNode(iter, &files) {
-        fm_add_to_line(line, "'%.*s'", string_expand(iter->string));
-    }
-    
-    if (flags.opts & LIBS) {
+    {
 #if OS_MAC
         fm_add_to_line(line, 
                        "-framework Cocoa -framework QuartzCore "
@@ -285,7 +191,6 @@ void build(Arena *arena,
     }
     
     systemf("%s", line.build_options);
-    fm_popdir(temp);
 }
 
 #else
@@ -345,7 +250,7 @@ dispatch_build(Arena* arena, BuildFlags flags) {
             build_cmd = fm_str(arena, "call ", build_cmd);
         }
         
-        if (flags.type == MODE_RELEASE) {
+        if (flags.type == BUILD_RELEASE) {
             build_cmd = fm_str(arena, build_cmd, " release");
         }
         
@@ -364,6 +269,7 @@ dispatch_build(Arena* arena, BuildFlags flags) {
     
     // Setup prequesites for build
     
+    List_String_Const_char defines = {};
     List_String_Const_char includes = {};
     string_list_push(arena, &includes, SCchar(SRC_ROOT));
     string_list_push(arena, &includes, SCchar(CUSTOM_ROOT));
@@ -373,12 +279,11 @@ dispatch_build(Arena* arena, BuildFlags flags) {
         string_list_push(arena, &includes, SCchar("platform_unix"));
     }
     
-    List_String_Const_char defines = {};
     switch (flags.type) {
-        case MODE_DEBUG: {
+        case BUILD_DEBUG: {
             string_list_push(arena, &defines, SCchar("FRED_INTERNAL"));
         } break;
-        case MODE_RELEASE: {
+        case BUILD_RELEASE: {
             string_list_push(arena, &defines, SCchar("SHIP_MODE"));
             string_list_push(arena, &defines, SCchar("NDEBUG"));
         } break;
@@ -401,37 +306,29 @@ dispatch_build(Arena* arena, BuildFlags flags) {
         }
     }
     
-    // Build 4ed_app
-    {
-        List_String_Const_char files = {};
-        string_list_push(arena, &files, SCchar(fm_str(arena, SRC_ROOT, "/4ed_app_target.cpp")));
-        
-        List_String_Const_char exports = {};
-        string_list_push(arena, &exports, SCchar("app_get_functions"));
-        
-        BuildFlags opts = flags;
-        opts.opts = flags.type | flags.opts | SHARED_CODE;
-        build(arena, "4ed_app" DLL, files, defines, exports, includes, opts);
-        
-        if (prev_error != 0) {
-            return;
-        }
-    }
-    
     // Build Platform Layer
     {
-        List_String_Const_char files = {};
-        if (OS_WINDOWS) {
-            string_list_push(arena, &files, SCchar(fm_str(arena, SRC_ROOT, "/platform_win32/win32_4ed.cpp")));
-        } else if (OS_LINUX) {
-            string_list_push(arena, &files, SCchar(fm_str(arena, SRC_ROOT, "/platform_linux/linux_4ed.cpp")));
-        } else if (OS_MAC) {
-            string_list_push(arena, &files, SCchar(fm_str(arena, SRC_ROOT, "/platform_mac/mac_4ed.mm")));
+        const char *platform = (OS_WINDOWS ? "/platform_win32/win32_4ed.cpp" :
+                                OS_LINUX   ? "/platform_linux/linux_4ed.cpp" :
+                                OS_MAC     ? "/platform_mac/mac_4ed.mm"      : (InvalidPath, ""));
+        
+        Build_Line line = {};
+        fm_init_build_line(&line);
+        
+        ForEachNode(iter, &includes) {
+            fm_add_to_line(line, "-I%.*s", string_expand(iter->string));
         }
         
-        BuildFlags opts = flags;
-        opts.opts = flags.type | flags.opts | LIBS | ICON;
-        build(arena, "4ed", files, defines, {}, includes, opts);
+        ForEachNode(iter, &defines) {
+            fm_add_to_line(line, "-D%.*s", string_expand(iter->string));
+        }
+        
+        fm_add_to_line(line, "\"%s%s\"", SRC_ROOT, platform);
+        fm_finish_build_line(&line);
+        
+        Temp_Dir temp = fm_pushdir(BUILD_ROOT);
+        build(arena, flags, line.build_options);
+        fm_popdir(temp);
         
         if (prev_error != 0) {
             return;
@@ -440,18 +337,11 @@ dispatch_build(Arena* arena, BuildFlags flags) {
     
     // Copy distribution files into build dir
     {
-        char *files[] = {
-            fm_str(arena, NON_SRC_ROOT, "/dist_files"),
-            fm_str(arena, SRC_ROOT, "/ship_files"),
-        };
-        
-        for (int i = 0; i < ArrayCount(files); i += 1) {
-            fm_copy_all(files[i], BUILD_ROOT);
-        }
-        
         char* custom_dst = fm_str(arena, BUILD_ROOT, "/custom");
         fm_make_folder_if_missing(arena, custom_dst);
         fm_copy_all(CUSTOM_ROOT, custom_dst);
+        fm_copy_all(fm_str(arena, NON_SRC_ROOT, "/dist_files"), BUILD_ROOT);
+        fm_copy_all(fm_str(arena,     SRC_ROOT, "/ship_files"), BUILD_ROOT);
     }
 }
 
@@ -491,25 +381,32 @@ Options:
 )");
 }
 
-String_Const_char get_flag_value(String_Const_char flag) {
-    for (int i = 0; i < flag.size; ++i) {
-        if (flag.str[i] == '=') {
-            return SCchar(flag.str + i + 1, flag.size - i - 1);
-        }
+int main(int argc, const char **argv){
+    Arena arena = fm_init_system(DetailLevel_FileOperations);
+    
+    char cwd[256];
+    int cwd_size = fm_get_current_directory(cwd, sizeof(cwd));
+    if (cwd_size >= sizeof(cwd)) {
+        fprintf(stderr, "CWD length exceed %zu characters. Aborting.", sizeof(cwd));
+        return 1;
     }
-    return SCchar("");
-}
-
-BuildFlags parse_flags(int argc, const char** argv) {
-    // Default flags
+    
+    BUILD_ROOT   = fm_str(&arena, cwd, "/build");
+    SRC_ROOT     = fm_str(&arena, cwd, "/code");
+    NON_SRC_ROOT = fm_str(&arena, cwd, "/non-source");
+    CUSTOM_ROOT  = fm_str(&arena, cwd, "/code/custom");
+    FOREIGN_ROOT = fm_str(&arena, cwd, "/non-source/foreign");
+    
     BuildFlags flags = {};
+    b32 do_err = false;
+    b32 do_use = false;
     
     for (int i = 1; i < argc; ++i) {
         String_Const_char arg = SCchar((char*)argv[i]);
+        String_Const_char val = string_skip(arg, string_find_first(arg, '=')+1);
         
         if (smchi(arg, SCchar("-h")) || smchi(arg, SCchar("--help"))) {
-            usage(stdout);
-            exit(0);
+            do_use = true;
         } else if (smchi(arg, SCchar("-g")) || smchi(arg, SCchar("--generators"))) {
             flags.opts |= GENERATORS;
         } else if (smchi(arg, SCchar("-v")) || smchi(arg, SCchar("--verbose"))) {
@@ -519,67 +416,35 @@ BuildFlags parse_flags(int argc, const char** argv) {
         } else if (smchi(arg, SCchar("-o")) || smchi(arg, SCchar("--optimiziations"))) {
             flags.opts |= OPTIMIZATION;
         } else if (string_has_prefix(arg, SCchar("-m=")) || string_has_prefix(arg, SCchar("--mode="))) {
-            String_Const_char param = get_flag_value(arg);
-            if (smchi(param, SCchar("release"))) {
-                flags.type = MODE_RELEASE;
-            } else if (smchi(param, SCchar("debug"))) {
-                flags.type = MODE_DEBUG;
+            if (smchi(val, SCchar("release"))) {
+                flags.type = BUILD_RELEASE;
+                flags.opts |= OPTIMIZATION;
+            } else if (smchi(val, SCchar("debug"))) {
+                flags.type = BUILD_DEBUG;
+                flags.opts |= DEBUG_INFO;
             } else {
-                fprintf(stderr, "build: invalid mode '%.*s'\n", string_expand(param));
-                usage(stderr);
-                exit(1);
+                fprintf(stderr, "build: invalid mode '%.*s'\n", string_expand(val));
+                do_err = true;
             }
         } else if (string_has_prefix(arg, SCchar("--gl-api=")) || string_has_prefix(arg, SCchar("-gl="))) {
-            String_Const_char param = get_flag_value(arg);
-            
-            if (smchi(param, SCchar("DX11")) && OS_WINDOWS) {
+            if (smchi(val, SCchar("DX11")) && OS_WINDOWS) {
                 flags.backend = GLAPI_DX11;
-            } else if (smchi(param, SCchar("OpenGL"))) {
+            } else if (smchi(val, SCchar("OpenGL"))) {
                 flags.backend = GLAPI_OPENGL;
             } else {
-                fprintf(stderr, "build: invalid backend '%.*s'\n", string_expand(param));
-                usage(stderr);
-                exit(1);
+                fprintf(stderr, "build: invalid backend '%.*s'\n", string_expand(val));
+                do_err = true;
             }
         } else {
             fprintf(stderr, "build: unrecognised option '%.*s'\n", string_expand(arg));
-            usage(stderr);
-            exit(1);
+            do_err = true;
         }
     }
     
-    return flags;
-}
-
-bool set_common_dirs(Arena* arena) {
-    char cwd[256];
-    int cwd_size = fm_get_current_directory(cwd, sizeof(cwd));
-    if (cwd_size >= sizeof(cwd)) {
-        fprintf(stderr, "CWD length exceed %zu characters. Aborting.", sizeof(cwd));
-        return false;
-    }
-    
-    BUILD_ROOT   = fm_str(arena, cwd, "/build");
-    SRC_ROOT     = fm_str(arena, cwd, "/code");
-    NON_SRC_ROOT = fm_str(arena, cwd, "/non-source");
-    CUSTOM_ROOT  = fm_str(arena, cwd, "/code/custom");
-    FOREIGN_ROOT = fm_str(arena, cwd, "/non-source/foreign");
-    
-    return true;
-}
-
-int main(int argc, const char **argv){
-    Arena arena = fm_init_system(DetailLevel_FileOperations);
-    
-    if (!set_common_dirs(&arena)) {
-        return 1;
-    }
-    
-    BuildFlags flags = parse_flags(argc, argv);
+    if (do_use){ usage(stdout); exit(0); }
+    if (do_err){ usage(stderr); exit(1); }
     
     dispatch_build(&arena, flags);
     
     return error_state;
 }
-
-// BOTTOM

@@ -14,5 +14,4 @@ graphics_api_read_vtable(API_VTable_graphics *vtable){
     graphics_fill_texture = vtable->fill_texture;
     graphics_free_texture = vtable->free_texture;
 }
-#undef DYNAMIC_LINK_API
 #endif

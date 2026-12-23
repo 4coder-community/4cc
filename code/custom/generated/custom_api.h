@@ -730,7 +730,6 @@ internal void animate_in_n_milliseconds(Application_Links* app, u32 n);
 internal String_Match_List buffer_find_all_matches(Application_Links* app, Arena* arena, Buffer_ID buffer, i32 string_id, Range_i64 range, String_Const_u8 needle, Character_Predicate* predicate, Scan_Direction direction);
 internal Profile_Global_List* get_core_profile_list(Application_Links* app);
 internal Doc_Cluster* get_custom_layer_boundary_docs(Application_Links* app, Arena* arena);
-#undef STATIC_LINK_API
 
 #elif defined(DYNAMIC_LINK_API)
 global custom_global_set_setting_type *global_set_setting = 0;
@@ -914,5 +913,4 @@ global custom_animate_in_n_milliseconds_type *animate_in_n_milliseconds = 0;
 global custom_buffer_find_all_matches_type *buffer_find_all_matches = 0;
 global custom_get_core_profile_list_type *get_core_profile_list = 0;
 global custom_get_custom_layer_boundary_docs_type *get_custom_layer_boundary_docs = 0;
-#undef DYNAMIC_LINK_API
 #endif

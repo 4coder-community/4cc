@@ -26,41 +26,32 @@
 #include "4coder_types.h"
 #include "4coder_default_colors.h"
 #include "4coder_system_types.h"
+#include "4coder_doc_content_types.h"
+
 #include "4ed_font_interface.h"
+#include "4ed_font_set.h"
+#include "4ed_api_definition.h"
+
+#include "4coder_base_types.cpp"
+#include "4ed_api_definition.cpp"
 
 #define STATIC_LINK_API
 #include "generated/system_api.h"
-
-#define STATIC_LINK_API
 #include "generated/graphics_api.h"
-
-#define STATIC_LINK_API
 #include "generated/font_api.h"
-
-#include "4ed_font_set.h"
-#include "4ed_render_target.h"
-#include "4coder_search_list.h"
-#include "4ed.h"
+#include "generated/custom_api.h"
 
 #include "generated/system_api.cpp"
 #include "generated/graphics_api.cpp"
 #include "generated/font_api.cpp"
+#include "generated/custom_api.cpp"
+#include "generated/custom_api_constructor.cpp"
 
-#include "4coder_base_types.cpp"
-#include "4coder_stringf.cpp"
-#include "4coder_events.cpp"
-#include "4coder_hash_functions.cpp"
-#include "4coder_table.cpp"
-#include "4coder_log.cpp"
+// NOTE(BYP): Statically include/build what once was 4ed_app.so
+#include "4ed.h"
+#include "4ed_app_models.h"
+#include "4ed.cpp"
 
-#include "4coder_hash_functions.cpp"
-#include "4coder_system_allocator.cpp"
-#include "4coder_malloc_allocator.cpp"
-#include "4coder_codepoint_map.cpp"
-
-#include "4ed_mem.cpp"
-#include "4ed_font_set.cpp"
-#include "4coder_search_list.cpp"
 #include "4ed_font_provider_freetype.h"
 #include "4ed_font_provider_freetype.cpp"
 
@@ -224,8 +215,6 @@ struct Linux_Vars {
     Atom atom__NET_WM_WINDOW_TYPE_NORMAL;
     Atom atom__NET_WM_PID;
     Atom atom_WM_DELETE_WINDOW;
-    
-    Log_Function *log_string;
 };
 
 global Linux_Vars linuxvars;
@@ -1774,37 +1763,9 @@ main(int argc, char **argv){
     
     linuxvars.clipboard_catch_all = false;
     
-    // NOTE(allen): load core
-    System_Library core_library = {};
-    App_Functions app = {};
-    {
-        App_Get_Functions *get_funcs = 0;
-        Scratch_Block scratch(&linuxvars.tctx);
-        List_String_Const_u8 search_list = {};
-        def_search_list_add_system_path(scratch, &search_list, SystemPath_Binary);
-        
-        String_Const_u8 core_path = def_search_get_full_path(scratch, &search_list, SCu8("4ed_app.so"));
-        if (system_load_library(scratch, core_path, &core_library)){
-            get_funcs = (App_Get_Functions*)system_get_proc(core_library, "app_get_functions");
-            if (get_funcs != 0){
-                app = get_funcs();
-            }
-            else{
-                char msg[] = "Failed to get application code from '4ed_app.so'.";
-                system_error_box(msg);
-            }
-        }
-        else{
-            char msg[] = "Could not load '4ed_app.so'. This file should be in the same directory as the main '4ed' executable.";
-            system_error_box(msg);
-        }
-    }
-    
     // NOTE(allen): send system vtable to core
-    app.load_vtables(&system_vtable, &font_vtable, &graphics_vtable);
-    // get_logger calls log_init which is needed.
-    //app.get_logger();
-    linuxvars.log_string = app.get_logger();
+    app_load_vtables(&system_vtable, &font_vtable, &graphics_vtable);
+    log_init();
     
     // NOTE(allen): init & command line parameters
     Plat_Settings plat_settings = {};
@@ -1815,19 +1776,7 @@ main(int argc, char **argv){
         
         char **files = 0;
         i32 *file_count = 0;
-        base_ptr = app.read_command_line(&linuxvars.tctx, curdir, &plat_settings, &files, &file_count, argc, argv);
-        /* TODO(inso): what is this doing?
-        {
-            i32 end = *file_count;
-            i32 i = 0, j = 0;
-            for (; i < end; ++i){
-                if (system_file_can_be_made(scratch, (u8*)files[i])){
-                    files[j] = files[i];
-                    ++j;
-                }
-            }
-            *file_count = j;
-        }*/
+        base_ptr = app_read_command_line(&linuxvars.tctx, curdir, &plat_settings, &files, &file_count, argc, argv);
     }
     
     // NOTE(allen): setup user directory override
@@ -1902,7 +1851,7 @@ main(int argc, char **argv){
     {
         Scratch_Block scratch(&linuxvars.tctx);
         String_Const_u8 curdir = system_get_path(scratch, SystemPath_CurrentDirectory);
-        app.init(&linuxvars.tctx, &render_target, base_ptr, curdir, custom);
+        app_init(&linuxvars.tctx, &render_target, base_ptr, curdir, custom);
     }
     
     linuxvars.global_frame_mutex = system_mutex_make();
@@ -1952,26 +1901,22 @@ main(int argc, char **argv){
         }
         linuxvars.received_new_clipboard = false;
         
-        input.first_step = first_step;
-        input.dt = frame_useconds/1000000.f; // variable?
-        input.events = linuxvars.input.trans.event_list;
-        input.trying_to_kill = linuxvars.input.trans.trying_to_kill;
-        
+        input.first_step          = first_step;
+        input.dt                  = frame_useconds/1000000.f; // variable?
+        input.events              = linuxvars.input.trans.event_list;
+        input.trying_to_kill      = linuxvars.input.trans.trying_to_kill;
         input.mouse.out_of_window = linuxvars.input.pers.mouse_out_of_window;
-        input.mouse.p = linuxvars.input.pers.mouse;
-        input.mouse.l = linuxvars.input.pers.mouse_l;
-        input.mouse.r = linuxvars.input.pers.mouse_r;
-        input.mouse.press_l = linuxvars.input.trans.mouse_l_press;
-        input.mouse.release_l = linuxvars.input.trans.mouse_l_release;
-        input.mouse.press_r = linuxvars.input.trans.mouse_r_press;
-        input.mouse.release_r = linuxvars.input.trans.mouse_r_release;
-        input.mouse.wheel = linuxvars.input.trans.mouse_wheel;
+        input.mouse.p             = linuxvars.input.pers.mouse;
+        input.mouse.l             = linuxvars.input.pers.mouse_l;
+        input.mouse.r             = linuxvars.input.pers.mouse_r;
+        input.mouse.press_l       = linuxvars.input.trans.mouse_l_press;
+        input.mouse.release_l     = linuxvars.input.trans.mouse_l_release;
+        input.mouse.press_r       = linuxvars.input.trans.mouse_r_press;
+        input.mouse.release_r     = linuxvars.input.trans.mouse_r_release;
+        input.mouse.wheel         = linuxvars.input.trans.mouse_wheel;
         
         // NOTE(allen): Application Core Update
-        Application_Step_Result result = {};
-        if (app.step != 0){
-            result = app.step(&linuxvars.tctx, &render_target, base_ptr, &input);
-        }
+        Application_Step_Result result = app_step(&linuxvars.tctx, &render_target, base_ptr, &input);
         
         // NOTE(allen): Finish the Loop
         if (result.perform_kill){

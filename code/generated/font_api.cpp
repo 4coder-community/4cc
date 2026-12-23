@@ -10,5 +10,4 @@ function void
 font_api_read_vtable(API_VTable_font *vtable){
     font_make_face = vtable->make_face;
 }
-#undef DYNAMIC_LINK_API
 #endif

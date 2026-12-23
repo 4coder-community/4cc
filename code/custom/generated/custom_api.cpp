@@ -370,5 +370,4 @@ custom_api_read_vtable(API_VTable_custom *vtable){
     get_core_profile_list = vtable->get_core_profile_list;
     get_custom_layer_boundary_docs = vtable->get_custom_layer_boundary_docs;
 }
-#undef DYNAMIC_LINK_API
 #endif

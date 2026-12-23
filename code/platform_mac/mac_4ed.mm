@@ -4,57 +4,52 @@
 
 #define FPS 60
 #define frame_useconds (1000000 / FPS)
+#define SLASH '/'
+#define DLL "so"
 
 #include "4coder_base_types.h"
 #include "4coder_version.h"
 #include "4coder_events.h"
 
 #include "4coder_table.h"
-
-// NOTE(allen): This is a very unfortunate hack, but hopefully there will never be a need to use the Marker
-// type in the platform layer. If that changes then instead change the name of Marker and make a transition
-// macro that is only included in custom code.
-#define Marker Marker__SAVE_THIS_IDENTIFIER
 #include "4coder_types.h"
-#undef Marker
-
 #include "4coder_default_colors.h"
-
 #include "4coder_system_types.h"
-#define STATIC_LINK_API
-#include "generated/system_api.h"
+#include "4coder_doc_content_types.h"
 
 #include "4ed_font_interface.h"
-#define STATIC_LINK_API
-#include "generated/graphics_api.h"
-#define STATIC_LINK_API
-#include "generated/font_api.h"
-
 #include "4ed_font_set.h"
-#include "4ed_render_target.h"
-#include "4coder_search_list.h"
-#include "4ed.h"
+#include "4ed_api_definition.h"
+
+#include "4coder_base_types.cpp"
+#include "4ed_api_definition.cpp"
+
+#define STATIC_LINK_API
+#include "generated/system_api.h"
+#include "generated/graphics_api.h"
+#include "generated/font_api.h"
+#include "generated/custom_api.h"
 
 #include "generated/system_api.cpp"
 #include "generated/graphics_api.cpp"
 #include "generated/font_api.cpp"
+#include "generated/custom_api.cpp"
+#include "generated/custom_api_constructor.cpp"
 
-#include "4coder_base_types.cpp"
-#include "4coder_stringf.cpp"
-#include "4coder_events.cpp"
-#include "4coder_hash_functions.cpp"
-#include "4coder_table.cpp"
-#include "4coder_log.cpp"
-
-#include "4coder_search_list.cpp"
+// NOTE(BYP): Statically include/build what once was 4ed_app.so
+#include "4ed.h"
+#include "4ed_app_models.h"
+#include "4ed.cpp"
 
 #include "mac_objective_c_to_cpp_links.h"
 
+#define Marker Marker_Mac
 #undef function
 #undef internal
 #undef global
 #undef external
 #import <Cocoa/Cocoa.h>
+#undef Marker
 
 #include <libproc.h> // NOTE(yuval): Used for proc_pidpath
 #include <Carbon/Carbon.h> // NOTE(yuval): Used for virtual key codes
@@ -113,19 +108,6 @@ struct Mac_Input_Chunk{
     Mac_Input_Chunk_Transient trans;
     Mac_Input_Chunk_Persistent pers;
 };
-
-////////////////////////////////
-
-#define SLASH '/'
-#define DLL "so"
-
-#include "4coder_hash_functions.cpp"
-#include "4coder_system_allocator.cpp"
-#include "4coder_malloc_allocator.cpp"
-#include "4coder_codepoint_map.cpp"
-
-#include "4ed_mem.cpp"
-#include "4ed_font_set.cpp"
 
 ////////////////////////////////
 
@@ -225,8 +207,6 @@ struct Mac_Vars {
     b32 waiting_for_launch;
 
     System_Mutex global_frame_mutex;
-
-    Log_Function *log_string;
 };
 
 ////////////////////////////////
@@ -238,7 +218,6 @@ struct Mac_Vars {
 global Mac_Vars mac_vars;
 global Mac_Renderer *renderer;
 global Render_Target target;
-global App_Functions app;
 
 ////////////////////////////////
 
@@ -778,9 +757,7 @@ mac_toggle_fullscreen(void){
         // NOTE(yuval): Application Core Update
         Application_Step_Result result = {};
         MacProfileScope("Step"){
-            if (app.step != 0){
-                result = app.step(mac_vars.tctx, &target, mac_vars.base_ptr, &input);
-            }
+            result = app_step(mac_vars.tctx, &target, mac_vars.base_ptr, &input);
         }
 
         // NOTE(yuval): Quit the app if requested by the application core
@@ -1294,34 +1271,9 @@ main(int arg_count, char **args){
             mac_vars.screen_scale_factor = (max_dpi / 72.0f);
         }
 
-        // NOTE(yuval): Load core
-        System_Library core_library = {};
-        {
-            App_Get_Functions *get_funcs = 0;
-            Scratch_Block scratch(mac_vars.tctx);
-            String8List search_list = {};
-            def_search_list_add_system_path(scratch, &search_list, SystemPath_Binary);
-
-            String_Const_u8 core_path = def_search_get_full_path(scratch, &search_list, SCu8("4ed_app.so"));
-            if (system_load_library(scratch, core_path, &core_library)){
-                get_funcs = (App_Get_Functions*)system_get_proc(core_library, "app_get_functions");
-                if (get_funcs != 0){
-                    app = get_funcs();
-                }
-                else{
-                    char msg[] = "Failed to get application code from '4ed_app.so'.";
-                    system_error_box(msg);
-                }
-            }
-            else{
-                char msg[] = "Could not load '4ed_app.so'. This file should be in the same directory as the main '4ed' executable.";
-                system_error_box(msg);
-            }
-        }
-
         // NOTE(yuval): Send api vtables to core
-        app.load_vtables(&system_vtable, &font_vtable, &graphics_vtable);
-        mac_vars.log_string = app.get_logger();
+        app_load_vtables(&system_vtable, &font_vtable, &graphics_vtable);
+        log_init();
 
         // NOTE(yuval): Init & command line parameters
         Plat_Settings plat_settings = {};
@@ -1332,7 +1284,7 @@ main(int arg_count, char **args){
             curdir = string_mod_replace_character(curdir, '\\', '/');
             char **files = 0;
             i32 *file_count = 0;
-            mac_vars.base_ptr = app.read_command_line(mac_vars.tctx, curdir, &plat_settings, &files, &file_count, arg_count, args);
+            mac_vars.base_ptr = app_read_command_line(mac_vars.tctx, curdir, &plat_settings, &files, &file_count, arg_count, args);
             {
                 i32 end = *file_count;
                 i32 i = 0, j = 0;
@@ -1493,7 +1445,7 @@ main(int arg_count, char **args){
             Scratch_Block scratch(mac_vars.tctx);
             String_Const_u8 curdir = system_get_path(scratch, SystemPath_CurrentDirectory);
             curdir = string_mod_replace_character(curdir, '\\', '/');
-            app.init(mac_vars.tctx, &target, mac_vars.base_ptr, curdir, custom);
+            app_init(mac_vars.tctx, &target, mac_vars.base_ptr, curdir, custom);
         }
 
         //

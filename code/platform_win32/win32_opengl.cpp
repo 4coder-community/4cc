@@ -1,4 +1,5 @@
 
+#pragma comment(lib, "OpenGL32.lib")
 #include "win32_gl.h"
 
 #include <GL/gl.h>

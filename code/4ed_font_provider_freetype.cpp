@@ -164,10 +164,10 @@ ft__bad_rect_pack_next(Bad_Rect_Pack *pack, Vec2_i32 dim){
         // NOTE(simon, 28/02/24): We are now sure that the character will fit.
         pack->current_line_h = Max(pack->current_line_h, dim.y);
         
-            result = pack->p;
-            pack->p.x += dim.x;
+        result = pack->p;
+        pack->p.x += dim.x;
         pack->dim.x = Max( pack->dim.x, pack->p.x );
-        }
+    }
     
     return(result);
 }

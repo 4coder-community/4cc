@@ -339,9 +339,7 @@ generate_header(Arena *scratch, API_Definition *api, API_Generation_Flag flags, 
         }
         fprintf(out, ");\n");
     }
-    fprintf(out, "#undef STATIC_LINK_API\n");
-    fprintf(out, "\n");
-    fprintf(out, "#elif defined(DYNAMIC_LINK_API)\n");
+    fprintf(out, "\n#elif defined(DYNAMIC_LINK_API)\n");
     for (API_Call *call = api->first_call;
          call != 0;
          call = call->next){
@@ -351,7 +349,6 @@ generate_header(Arena *scratch, API_Definition *api, API_Generation_Flag flags, 
                 string_expand(call->name),
                 string_expand(callable_name));
     }
-    fprintf(out, "#undef DYNAMIC_LINK_API\n");
     fprintf(out, "#endif\n");
 }
 
@@ -389,7 +386,6 @@ generate_cpp(Arena *scratch, API_Definition *api, API_Generation_Flag flags, FIL
                 string_expand(call->name));
     }
     fprintf(out, "}\n");
-    fprintf(out, "#undef DYNAMIC_LINK_API\n");
     fprintf(out, "#endif\n");
 }
 

@@ -18,11 +18,9 @@ struct API_VTable_graphics{
 internal u32 graphics_get_texture(Vec3_i32 dim, Texture_Kind texture_kind);
 internal b32 graphics_fill_texture(Texture_Kind texture_kind, u32 texture, Vec3_i32 p, Vec3_i32 dim, void* data);
 internal void graphics_free_texture(u32 texid);
-#undef STATIC_LINK_API
 
 #elif defined(DYNAMIC_LINK_API)
 global graphics_get_texture_type *graphics_get_texture = 0;
 global graphics_fill_texture_type *graphics_fill_texture = 0;
 global graphics_free_texture_type *graphics_free_texture = 0;
-#undef DYNAMIC_LINK_API
 #endif

@@ -294,14 +294,7 @@ file_get_line_layout(Thread_Context *tctx, Models *models, Editing_File *file,
         String_Const_u8 key_data = make_data_struct(&key);
         
         Layout_Item_List *list = 0;
-        
-        Table_Lookup lookup = table_lookup(&file->state.line_layout_table, key_data);
-        if (lookup.found_match){
-            u64 val = 0;
-            table_read(&file->state.line_layout_table, lookup, &val);
-            list = (Layout_Item_List*)IntAsPtr(val);
-        }
-        else{
+        if (!table_read(&file->state.line_layout_table, key_data, (u64*)&list)){
             list = push_array(&file->state.cached_layouts_arena, Layout_Item_List, 1);
             Range_i64 line_range = buffer_get_pos_range_from_line_number(&file->state.buffer, line_number);
             
